@@ -1,0 +1,33 @@
+Package: tremor
+Title: Post-Hoc Local Prediction Robustness Testing
+Version: 0.1.0
+Authors@R: 
+    person("Andreas", "Effraimis", , "aefremis@hotmail.com", role = c("aut", "cre"))
+Description: Stress-tests trained machine learning models for local prediction
+    stability using correlated shrinkage-Cholesky perturbations, empirical local
+    Lipschitz constants, and margin-aware fragility metrics. Evaluates arbitrary
+    prediction functions in memory-capped batches via 'RcppArmadillo' and
+    'data.table'.
+License: MIT + file LICENSE
+URL: https://github.com/aefremis/tremor, https://aefremis.github.io/tremor/
+BugReports: https://github.com/aefremis/tremor/issues
+Config/roxygen2/version: 8.1.2
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+LinkingTo: 
+    Rcpp,
+    RcppArmadillo
+Imports: 
+    data.table,
+    Rcpp,
+    stats
+Suggests: 
+    ggplot2,
+    graphics,
+    grDevices,
+    knitr,
+    rmarkdown,
+    rpart,
+    testthat (>= 3.0.0)
+VignetteBuilder: knitr
+Config/testthat/edition: 3

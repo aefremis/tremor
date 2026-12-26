@@ -1,0 +1,35 @@
+url: https://aefremis.github.io/tremor/
+template:
+  bootstrap: 5
+
+home:
+  title: "tremor: Post-Hoc Local Prediction Robustness Testing"
+  description: >
+    High-performance, model-agnostic local prediction robustness testing in R
+    using correlated shrinkage-Cholesky perturbations, empirical local Lipschitz
+    constants, and margin-aware fragility metrics.
+
+reference:
+  - title: "Robustness Testing & Diagnostics"
+    desc: >
+      Core functions for evaluating local prediction stability, sweeping noise
+      decay curves, and ranking conditional or group feature fragility.
+    contents:
+      - tremor_test
+      - tremor_curve
+      - tremor_features
+
+  - title: "Visualization"
+    desc: >
+      S3 plotting methods for stability decay curves, local Lipschitz profiles,
+      feature fragility rankings, and observation-level margin diagnostics.
+    contents:
+      - plot.tremor_curve
+      - plot.tremor_features
+      - plot.tremor_test
+
+articles:
+  - title: "Methodology & Concepts"
+    navbar: ~
+    contents:
+      - why-tremor

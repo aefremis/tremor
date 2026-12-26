@@ -1,0 +1,165 @@
+---
+title: "Why tremor? Manifold-Aware Local Robustness Testing"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Why tremor? Manifold-Aware Local Robustness Testing}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7.2,
+  fig.height = 4.8,
+  dpi = 150
+)
+```
+
+## The Pre-Deployment Question
+
+Before deploying a credit-scoring, clinical-risk, pricing, or forecasting model, validation teams face a fundamental local stability question:
+
+> *If incoming feature values shift slightly in realistic ways, does the model respond smoothly—or does it fall off a hidden decision cliff?*
+
+Standard ad-hoc scripts inject independent Gaussian noise into each column and count how often predicted classes flip. In practice, that approach fails for three reasons:
+
+1. **Independent marginal noise breaks feature correlations**, testing models on impossible off-manifold combinations (e.g., taller *and* much lighter).
+2. **Raw flip rates conflate benign boundary noise with brittle collapses**, treating $p = 0.51 \to 0.49$ identically to $p = 0.85 \to 0.40$ while missing steep probability drops ($p = 0.95 \to 0.55$) that stay on the same side of the threshold.
+3. **R-level `predict()` loops bottleneck on S3 dispatch and data coercion**, paying per-call overhead hundreds of times instead of feeding vectorized chunks to compiled predictors.
+
+`tremor` addresses each flaw through three pillars.
+
+---
+
+## Pillar 1: Manifold-Aware Perturbations
+
+Consider two positively correlated features—**Height (cm)** ($\text{SD} = 10$) and **Weight (kg)** ($\text{SD} = 10$) with correlation $r = 0.8$:
+
+```{r}
+Sigma <- matrix(c(100, 80,
+                   80, 100), nrow = 2)
+
+nudge_realistic   <- c(5,  5)  # taller AND heavier (along the data ellipse)
+nudge_unrealistic <- c(5, -5)  # taller AND lighter (against the data ellipse)
+
+# Euclidean distance scores both perturbations identically:
+c(
+  euclid_realistic   = sqrt(sum(nudge_realistic^2)),
+  euclid_unrealistic = sqrt(sum(nudge_unrealistic^2))
+)
+
+# Mahalanobis distance reveals the off-manifold shock is 3x more extreme:
+c(
+  mahal_realistic   = sqrt(mahalanobis(nudge_realistic,   c(0, 0), Sigma)),
+  mahal_unrealistic = sqrt(mahalanobis(nudge_unrealistic, c(0, 0), Sigma))
+)
+```
+
+`tremor` estimates a shrinkage-regularized covariance matrix $\hat{\Sigma}_\lambda = (1 - \lambda)\hat{\Sigma} + \lambda \operatorname{diag}(\hat{\Sigma})$ (positive-definite even when features are collinear or $n < p$), factors $\hat{\Sigma}_\lambda = L L^\top$, and generates perturbations $\Delta x = \sigma L z$ with $z \sim \mathcal{N}(0, I_p)$. Because $L$ cancels inside $(\sigma L z)^\top (L L^\top)^{-1} (\sigma L z)$, the exact Mahalanobis distance reduces to $\sigma \lVert z \rVert_2$ with zero matrix inversion:
+
+```{r}
+L     <- t(chol(Sigma))
+z     <- c(0.6, -0.8)
+sigma <- 0.1
+dx    <- as.vector(sigma * (L %*% z))
+
+c(
+  full_quadratic_form = sqrt(mahalanobis(dx, c(0, 0), Sigma)),
+  cholesky_shortcut   = sigma * sqrt(sum(z^2))
+)
+```
+
+When domain bounds (`lower` / `upper`) or partial `NA`s modify $\Delta x$, `tremor` automatically recomputes the exact post-clamp or observed-subspace Mahalanobis distance via batched triangular solves.
+
+---
+
+## Pillar 2: Margin-Aware & Local Lipschitz Diagnostics
+
+Think of a classifier's probability surface as **terrain** and the `0.50` cutoff as **sea level**. Consider three observations nudged by the exact same Mahalanobis step $d_M = 0.10$:
+
+```{r}
+p0 <- c(A_beach = 0.51, B_cliff = 0.85, C_hidden_cliff = 0.95)
+p1 <- c(A_beach = 0.49, B_cliff = 0.40, C_hidden_cliff = 0.55)
+dM <- c(0.10, 0.10, 0.10)
+
+# 1. Raw flips flag A and B equally, and miss C completely:
+flips <- (p1 >= 0.5) != (p0 >= 0.5)
+flips
+
+# 2. High-confidence flips (|p0 - 0.5| > 0.20) isolate genuine collapse (B):
+high_conf <- abs(p0 - 0.5) > 0.20
+flips[high_conf]
+
+# 3. Empirical Local Lipschitz slope |p1 - p0| / dM catches both B and C:
+round(abs(p1 - p0) / dM, 2)
+```
+
+---
+
+## Catching Brittle Models in Practice
+
+Let's compare a smooth logistic regression (`glm`) against an overfitted deep decision tree (`rpart`) on correlated synthetic data:
+
+```{r}
+library(tremor)
+
+set.seed(42)
+n  <- 400L
+x1 <- rnorm(n)
+x2 <- 0.85 * x1 + sqrt(1 - 0.85^2) * rnorm(n)
+x3 <- rnorm(n)
+x4 <- rnorm(n)
+y  <- rbinom(n, 1L, plogis(2.0 * x1 - 1.3 * x2 + 0.9 * x3))
+df <- data.frame(y = y, x1 = x1, x2 = x2, x3 = x3, x4 = x4)
+
+fit_glm  <- glm(y ~ x1 + x2 + x3 + x4, data = df, family = binomial())
+fit_tree <- rpart::rpart(
+  factor(y) ~ x1 + x2 + x3 + x4, data = df, method = "class",
+  control = rpart::rpart.control(cp = 0.001, minsplit = 5L, maxdepth = 15L)
+)
+
+set.seed(101)
+res_glm <- tremor_test(fit_glm, df, sigma = 0.15, n_rep = 80L, margin = 0.20, type = "response")
+print(res_glm)
+
+set.seed(101)
+res_tree <- tremor_test(
+  fit_tree, df,
+  features = c("x1", "x2", "x3", "x4"),
+  sigma = 0.15, n_rep = 80L, margin = 0.20,
+  predict_fn = function(m, d) predict(m, d, type = "prob")[, "1"]
+)
+print(res_tree)
+
+# Spotlighting high-confidence flips (points right of the dashed margin cutoff)
+plot(res_tree)
+```
+
+All `plot()` methods return publication-styled `ggplot2` objects (14pt base typography, clean white canvas, natural-language axis labels with units, and a colorblind-safe Okabe-Ito palette) that you can further customize with standard `ggplot2` layers (or save at print resolution via `ggplot2::ggsave(..., dpi = 800)`).
+
+### Sweeping Perturbation Intensity (`tremor_curve()`)
+
+```{r, fig.height = 5.4}
+set.seed(101)
+crv_tree <- tremor_curve(
+  fit_tree, df,
+  features = c("x1", "x2", "x3", "x4"),
+  sigmas = c(0.05, 0.10, 0.20, 0.35, 0.50),
+  n_rep = 60L, margin = 0.20,
+  predict_fn = function(m, d) predict(m, d, type = "prob")[, "1"]
+)
+plot(crv_tree)
+```
+
+### Conditional vs. Group Feature Fragility (`tremor_features()`)
+
+When attributing fragility to individual features, holding `x2` fixed while perturbing `x1` across its full unconditional variance would create off-manifold combinations because $\operatorname{Corr}(x_1, x_2) = 0.85$. By default (`mode = "conditional"`), `tremor_features()` uses the Schur-complement conditional covariance $\Sigma_{S \mid -S}$:
+
+```{r, fig.height = 3.8}
+set.seed(101)
+feats <- tremor_features(fit_glm, df, sigma = 0.15, n_rep = 80L, margin = 0.20, type = "response")
+print(feats)
+plot(feats)
+```
