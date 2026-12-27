@@ -7,3 +7,6 @@
 docs/
 project_brief.md
 tremor_hex.webp
+training_*.md
+training_*.html
+training_figures/

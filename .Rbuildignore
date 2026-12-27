@@ -6,3 +6,5 @@
 ^docs$
 ^tremor_hex\.webp$
 ^\.github$
+^training_.*\.(md|html)$
+^training_figures$
