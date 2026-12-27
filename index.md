@@ -19,9 +19,9 @@ concrete ways:
 
 | Flaw in Naive Jittering | What Goes Wrong | How `tremor` Fixes It |
 |:---|:---|:---|
-| **1. Independent marginal noise** | Perturbing correlated features independently generates impossible off-manifold observations where tree models behave erratically. | **Pillar 1:** Correlated perturbations via shrinkage Cholesky ($`\hat{\Sigma}_\lambda = L L^\top`$) with exact Mahalanobis step sizes. |
-| **2. Raw flip rate only** | Treats a harmless borderline flip ($`p = 0.51 \to 0.49`$) identically to a catastrophic collapse ($`p = 0.85 \to 0.40`$), and misses huge probability drops that don’t cross $`0.50`$. | **Pillar 2:** Margin-aware fragility metrics (high-confidence flip rate, margin-weighted fragility) and empirical **Local Lipschitz Constants** ($`\hat{L}_i`$). |
-| **3. Per-iteration R [`predict()`](https://rdrr.io/r/stats/predict.html) loop** | Calling [`predict()`](https://rdrr.io/r/stats/predict.html) $`B`$ times pays R’s S3 dispatch and matrix-coercion overhead $`B`$ times—leaving multi-threaded C++ predictors underutilized. | **Pillar 3:** Memory-capped **batched inference** using `RcppArmadillo` and in-place [`data.table::set()`](https://rdrr.io/pkg/data.table/man/assign.html) swaps. |
+| **1. Independent column noise** | Perturbing correlated features independently invents impossible combinations (e.g., *short & very heavy*) where models behave erratically. | **Pillar 1:** Correlated perturbations that follow your data’s real shape, respecting domain bounds and missing values. |
+| **2. Raw flip rate only** | Treats a harmless borderline flip (`0.51 -> 0.49`) identically to a confident collapse (`0.85 -> 0.40`), and misses steep drops (`0.95 -> 0.55`) that don’t cross `0.50`. | **Pillar 2:** Margin-aware flip metrics (**High-Confidence Flip Rate**, **Margin-Weighted Fragility**) plus **Local Steepness** (Lipschitz slope). |
+| **3. Per-iteration R [`predict()`](https://rdrr.io/r/stats/predict.html) loop** | Calling [`predict()`](https://rdrr.io/r/stats/predict.html) hundreds of times in an R loop pays dispatch and table-copy overhead on every iteration. | **Pillar 3:** Memory-capped **batched inference** in `RcppArmadillo` with in-place [`data.table::set()`](https://rdrr.io/pkg/data.table/man/assign.html) column swaps. |
 
 ------------------------------------------------------------------------
 
@@ -93,12 +93,11 @@ c(
 #>       0.0000       0.2239       0.3579      11.9421
 ```
 
-Under a $`0.15`$-SD correlated nudge, **0.00%** of the GLM’s
-high-confidence predictions ($`\lvert p_0 - 0.5\rvert > 0.20`$) flip and
-its 95th-percentile local Lipschitz slope is **0.36**. On the same
-observations, **22.39%** of the overfitted tree’s high-confidence
-predictions collapse across sharp axis-aligned splits, with a
-95th-percentile local Lipschitz constant of **11.94** (**33× steeper**).
+Under a `0.15`-SD correlated nudge, **0.00%** of the GLM’s confident
+predictions (`margin > 0.20` from `0.50`) flip and its 95th-percentile
+local steepness is **0.36**. On the same observations, **22.39%** of the
+overfitted tree’s confident predictions collapse across sharp splits,
+with a 95th-percentile local steepness of **11.94** (**33× steeper**).
 
 Visualize observation-level high-confidence collapses directly with
 `plot(res_tree)`, sweep across noise intensities with
@@ -152,133 +151,86 @@ Conditional Feature Fragility Ranking
 
 ## How It Works: The Three Pillars
 
-### Pillar 1: Manifold-Aware Perturbations (Cholesky + Shrinkage + Free Mahalanobis)
+### Pillar 1: Perturbations That Respect Real Data Correlations
 
-Imagine two correlated features: **Height (cm)** and **Weight (kg)**
-($`r = 0.8`$).
+Real-world features move together—taller people generally weigh more,
+and higher-income borrowers qualify for larger loans. If you add
+independent random noise to each column separately, you test your model
+on impossible combinations (like *very short & very heavy*) that never
+occur in production.
 
-- **Turning a circle into your data’s ellipse:** The lower Cholesky
-  factor $`L`$ is the matrix square root of the shrinkage covariance
-  matrix
-  $`\hat{\Sigma}_\lambda = (1 - \lambda)\hat{\Sigma} + \lambda \operatorname{diag}(\hat{\Sigma}) = L L^\top`$.
-  Independent standard normal draws $`z = (z_1, z_2)^\top`$ form an
-  isotropic circle; multiplying by $`L`$ stretches each axis to match
-  feature units and tilts the circle onto the empirical data ellipse:
-  ``` math
-  \begin{pmatrix} \Delta \text{height} \\ \Delta \text{weight} \end{pmatrix} = \begin{pmatrix} L_{11} & 0 \\ L_{21} & L_{22} \end{pmatrix} \begin{pmatrix} z_1 \\ z_2 \end{pmatrix} = \begin{pmatrix} L_{11} z_1 \\ L_{21} z_1 + L_{22} z_2 \end{pmatrix}
-  ```
-  When height nudges up, weight nudges up proportionally via
-  $`L_{21} z_1`$—avoiding unrealistic $`+10\text{ cm}, -10\text{ kg}`$
-  shocks. Diagonal shrinkage ($`\lambda \in [0, 1]`$) guarantees
-  positive definiteness even under collinearity or $`n < p`$.
-- **Why Mahalanobis beats Euclidean distance:** Euclidean distance is
-  blind to units and correlation, scoring an on-manifold nudge
-  (`+5 cm, +5 kg`) identically (`7.07`) to an off-manifold shock
-  (`+5 cm, -5 kg`). Mahalanobis distance measures movement in standard
-  deviations *along the data ellipse* (`0.53` vs. `1.58` SDs).
-- **The zero-inversion shortcut:** Because `tremor` generates
-  $`\Delta x = \sigma L z`$, $`L`$ and $`L^{-1}`$ cancel inside the
-  Mahalanobis quadratic form:
-  ``` math
-  d_M(\Delta x) = \sqrt{(\sigma L z)^\top (L L^\top)^{-1} (\sigma L z)} = \sigma \lVert z \rVert_2
-  ```
-  Every unclamped draw gets an exact, scale-invariant distance in
-  $`O(p)`$ with zero matrix inversion (and when `[lower, upper]` bounds
-  or partial `NA`s alter $`\Delta x`$, `tremor` recomputes the exact
-  post-clamp / marginal distance via batched triangular
-  forward-substitution).
+![Why correlated perturbations matter: Height
+vs. Weight](reference/figures/pillar-1-manifold.png)
 
-``` r
+Why correlated perturbations matter: Height vs. Weight
 
-Sigma <- matrix(c(100, 80, 80, 100), nrow = 2) # SD = 10 cm, 10 kg; r = 0.8
-
-nudge_realistic   <- c(5,  5)  # taller AND heavier (on-manifold)
-nudge_unrealistic <- c(5, -5)  # taller AND lighter (off-manifold)
-
-# Euclidean distance scores both nudges identically (7.07), while Mahalanobis
-# detects that the off-manifold nudge is 3x more extreme:
-sqrt(mahalanobis(nudge_realistic,   c(0, 0), Sigma))  # 0.53 SDs
-sqrt(mahalanobis(nudge_unrealistic, c(0, 0), Sigma))  # 1.58 SDs
-
-# Cholesky cancellation inside tremor's C++ kernel:
-L  <- t(chol(Sigma)); z <- c(0.6, -0.8); sigma <- 0.1
-dx <- as.vector(sigma * (L %*% z))
-all.equal(sqrt(mahalanobis(dx, c(0, 0), Sigma)), sigma * sqrt(sum(z^2))) # TRUE
-```
-
-For feature attribution,
-[`tremor_features()`](https://aefremis.github.io/tremor/reference/tremor_features.md)
-goes one step further: in `"conditional"` mode (default), perturbing a
-feature subset $`S`$ while holding $`X_{-S}`$ fixed uses the
-**Schur-complement conditional covariance**
-$`\Sigma_{S \mid -S} = \Sigma_{S,S} - \Sigma_{S,-S}\Sigma_{-S,-S}^{-1}\Sigma_{-S,S}`$
-so single-feature and group stress tests never wander off-manifold.
+- **Follows the data’s natural ellipse:** `tremor` learns how your
+  numeric features co-move (with light shrinkage so collinear or wide
+  datasets never break) and nudges features together along realistic
+  directions.
+- **Scale-free step sizes:** Step sizes are measured in
+  correlation-aware standard deviations (Mahalanobis distance), so
+  nudging height in centimeters and income in euros are compared on
+  equal footing—while automatically honoring domain bounds (`lower` /
+  `upper`) and preserving `NA`s.
+- **On-manifold feature ranking:** When
+  [`tremor_features()`](https://aefremis.github.io/tremor/reference/tremor_features.md)
+  tests a single feature while holding correlated features fixed, it
+  automatically restricts nudges to the variation that is actually
+  realistic given those fixed features.
 
 ------------------------------------------------------------------------
 
-### Pillar 2: Margin-Aware & Local Lipschitz Diagnostics
+### Pillar 2: Seeing the Difference Between a Flat Beach and a Cliff
 
-Picture a model’s predicted probability surface as **terrain**, and the
-`0.50` decision threshold as **sea level** (above = Approve, below =
-Reject). Raw flip rate only asks *“Did this observation get
-wet?”*—ignoring where it started and how steep the terrain is.
+Picture your model’s predicted probability surface as **terrain**, and
+the `0.50` decision cutoff as **sea level**. Raw flip rate only asks
+*“Did this prediction cross sea level?”*—ignoring where the observation
+started and how steep the drop was.
 
-Consider three loan applicants nudged by the exact same realistic
-Mahalanobis step ($`d_M = 0.10`$ SDs):
+![Why raw flip rates mislead: Probability terrain vs. 0.50 sea
+level](reference/figures/pillar-2-terrain.png)
 
-| Applicant | Start $`p_0`$ | Perturbed $`p^{(b)}`$ | Flipped? | Margin $`\lvert p_0 - 0.5\rvert`$ | Local Lipschitz $`\hat{L}_i`$ | Diagnosis |
-|:---|:--:|:--:|:--:|:--:|:--:|:---|
-| **A (Flat Beach)** | 0.51 | 0.49 | Yes | 0.01 | $`\frac{0.02}{0.10} = \mathbf{0.20}`$ | **Smooth.** Standing at the water’s edge; flipping is expected. |
-| **B (Cliff Edge)** | 0.85 | 0.40 | Yes | 0.35 | $`\frac{0.45}{0.10} = \mathbf{4.50}`$ | **Brittle.** High-confidence prediction collapsed on a sharp split. |
-| **C (Hidden Cliff)** | 0.95 | 0.55 | **No** | 0.45 | $`\frac{0.40}{0.10} = \mathbf{4.00}`$ | **Hidden risk.** Missed by flip rate, immediately caught by $`\hat{L}_i`$. |
+Why raw flip rates mislead: Probability terrain vs. 0.50 sea level
 
-`tremor` separates all three regimes simultaneously:
+When nudged by the exact same small, realistic amount:
 
-1.  **Empirical Local Lipschitz Constants (`lip_max`, `lip_q95`):**
-    Per-observation worst-case and 95th-percentile local slope
-    $`\lvert f(x_i^{(b)}) - f(x_i)\rvert / d_M(x_i^{(b)}, x_i)`$ across
-    $`B`$ draws—applicable identically to **regression**, **binary
-    probabilities**, and **multiclass probability distributions** (via
-    total-variation shift $`\frac{1}{2}\lVert P^{(b)} - P_0\rVert_1`$).
-2.  **High-Confidence Flip Rate (`hc_flip_rate`):** Flip rate restricted
-    strictly to observations safely clear of the boundary
-    ($`\lvert p_0 - \tau\rvert > \text{margin}`$), isolating Applicant B
-    from Applicant A.
-3.  **Margin-Weighted Fragility (`mw_fragility`):** Weights every flip
-    by its normalized baseline confidence
-    $`\lvert p_0 - \tau\rvert / \max(\tau, 1 - \tau) \in [0, 1]`$,
-    penalizing Applicant B’s collapse **35× more** than Applicant A’s
-    borderline flip.
+| Observation | Prediction Shift | Flipped? | What Actually Happened | How `tremor` Diagnoses It |
+|:---|:--:|:--:|:---|:---|
+| **A: Flat Beach** | `0.51 -> 0.49` | Yes | Sitting right on the `0.50` cutoff; gentle slope. | Ignored by **`hc_flip_rate`**; low steepness (**`0.20`**). |
+| **B: Cliff Edge** | `0.85 -> 0.40` | Yes | Confident prediction fell off a sharp split. | Flagged by **`hc_flip_rate`**, **`mw_fragility`**, and high steepness (**`4.50`**). |
+| **C: Hidden Cliff** | `0.95 -> 0.55` | **No** | Plunged 40 points without crossing `0.50`—missed by flip rate! | Immediately caught by **Local Steepness** (`lip_q95` / `lip_max` = **`4.00`**). |
+
+*(The same local steepness metric works identically for **regression**
+and **multiclass probabilities**, even when no binary cutoff exists. See
+[`vignette("why-tremor")`](https://aefremis.github.io/tremor/articles/why-tremor.md)
+for full mathematical details.)*
 
 ------------------------------------------------------------------------
 
-### Pillar 3: Batched Inference Engine (`RcppArmadillo` + `data.table`)
+### Pillar 3: Batched Inference Instead of Slow R Loops
 
-Drawing [`rnorm()`](https://rdrr.io/r/stats/Normal.html) variates in R
-already runs in C. The true bottleneck in Monte Carlo model validation
-is **calling `predict(model, newdata)` $`B`$ separate times inside an R
-loop**—paying S3 dispatch, formula/`model.frame` parsing, matrix
-coercion, and C-boundary overhead on every iteration while starving
-multi-threaded predictors of batch size.
+Drawing random numbers in R is already fast—the real bottleneck in
+stress-testing is **calling
+[`predict()`](https://rdrr.io/r/stats/predict.html) hundreds of times
+inside an R `for` loop**, rebuilding tables and paying R dispatch
+overhead on every single repetition.
 
-`tremor` eliminates loop overhead in three steps:
+![Standard R loop vs. tremor batched
+engine](reference/figures/pillar-3-batching.png)
 
-1.  **Memory-Capped Chunked Batching:** Packs repetitions into chunks
-    bounded by `max_rows` (default `100,000` rows), collapsing hundreds
-    of [`predict()`](https://rdrr.io/r/stats/predict.html) calls into
-    1–3 vectorized calls so multi-threaded C++ predictors (`ranger`,
-    `xgboost`, `lightgbm`) saturate CPU cores.
-2.  **In-Place
-    [`data.table::set()`](https://rdrr.io/pkg/data.table/man/assign.html)
-    Column Swaps:** Allocates a single working buffer matching the input
-    container (`data.table`, `data.frame`, or numeric `matrix`) and
-    overwrites only the perturbed numeric columns in-place—never
-    mutating the user’s input `data` and never copying untouched
-    categorical/ID columns across chunks.
-3.  **C++ Aggregation:** Computes per-observation Type-7 Lipschitz
-    quantiles (`q95`, `max`), minimum adversarial flip distances, and
-    margin-stratified Monte Carlo standard errors directly on flat
-    vectors in `RcppArmadillo`.
+Standard R loop vs. tremor batched engine
+
+- **Memory-capped chunks (`max_rows`):** `tremor` packs hundreds of
+  Monte Carlo repetitions into a few memory-safe chunks, letting
+  multi-threaded C++ models (`ranger`, `xgboost`, `lightgbm`) saturate
+  all CPU cores in one vectorized call.
+- **Zero-copy column swaps:** Untouched categorical, ID, and date
+  columns are never copied across
+  repetitions—[`data.table::set()`](https://rdrr.io/pkg/data.table/man/assign.html)
+  swaps only the perturbed numeric columns in-place, and C++ summarizes
+  all flips, confidence intervals, and steepness quantiles in a single
+  pass.
 
 ------------------------------------------------------------------------
 

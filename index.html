@@ -82,22 +82,22 @@
 </tr></thead>
 <tbody>
 <tr>
-<td align="left"><strong>1. Independent marginal noise</strong></td>
-<td align="left">Perturbing correlated features independently generates impossible off-manifold observations where tree models behave erratically.</td>
+<td align="left"><strong>1. Independent column noise</strong></td>
+<td align="left">Perturbing correlated features independently invents impossible combinations (e.g., <em>short &amp; very heavy</em>) where models behave erratically.</td>
 <td align="left">
-<strong>Pillar 1:</strong> Correlated perturbations via shrinkage Cholesky (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi mathvariant="normal">Σ</mi><mo accent="true">̂</mo></mover><mi>λ</mi></msub><mo>=</mo><mi>L</mi><msup><mi>L</mi><mi>⊤</mi></msup></mrow><annotation encoding="application/x-tex">\hat{\Sigma}_\lambda = L L^\top</annotation></semantics></math>) with exact Mahalanobis step sizes.</td>
+<strong>Pillar 1:</strong> Correlated perturbations that follow your data’s real shape, respecting domain bounds and missing values.</td>
 </tr>
 <tr>
 <td align="left"><strong>2. Raw flip rate only</strong></td>
-<td align="left">Treats a harmless borderline flip (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>=</mo><mn>0.51</mn><mo>→</mo><mn>0.49</mn></mrow><annotation encoding="application/x-tex">p = 0.51 \to 0.49</annotation></semantics></math>) identically to a catastrophic collapse (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>=</mo><mn>0.85</mn><mo>→</mo><mn>0.40</mn></mrow><annotation encoding="application/x-tex">p = 0.85 \to 0.40</annotation></semantics></math>), and misses huge probability drops that don’t cross <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.50</mn><annotation encoding="application/x-tex">0.50</annotation></semantics></math>.</td>
+<td align="left">Treats a harmless borderline flip (<code>0.51 -&gt; 0.49</code>) identically to a confident collapse (<code>0.85 -&gt; 0.40</code>), and misses steep drops (<code>0.95 -&gt; 0.55</code>) that don’t cross <code>0.50</code>.</td>
 <td align="left">
-<strong>Pillar 2:</strong> Margin-aware fragility metrics (high-confidence flip rate, margin-weighted fragility) and empirical <strong>Local Lipschitz Constants</strong> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>L</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><annotation encoding="application/x-tex">\hat{L}_i</annotation></semantics></math>).</td>
+<strong>Pillar 2:</strong> Margin-aware flip metrics (<strong>High-Confidence Flip Rate</strong>, <strong>Margin-Weighted Fragility</strong>) plus <strong>Local Steepness</strong> (Lipschitz slope).</td>
 </tr>
 <tr>
 <td align="left"><strong>3. Per-iteration R <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> loop</strong></td>
-<td align="left">Calling <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math> times pays R’s S3 dispatch and matrix-coercion overhead <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math> times—leaving multi-threaded C++ predictors underutilized.</td>
+<td align="left">Calling <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> hundreds of times in an R loop pays dispatch and table-copy overhead on every iteration.</td>
 <td align="left">
-<strong>Pillar 3:</strong> Memory-capped <strong>batched inference</strong> using <code>RcppArmadillo</code> and in-place <code><a href="https://rdrr.io/pkg/data.table/man/assign.html" class="external-link">data.table::set()</a></code> swaps.</td>
+<strong>Pillar 3:</strong> Memory-capped <strong>batched inference</strong> in <code>RcppArmadillo</code> with in-place <code><a href="https://rdrr.io/pkg/data.table/man/assign.html" class="external-link">data.table::set()</a></code> column swaps.</td>
 </tr>
 </tbody>
 </table>
@@ -164,7 +164,7 @@
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;  glm_hc_flip tree_hc_flip  glm_p95_lip tree_p95_lip</span></span>
 <span><span class="co">#&gt;       0.0000       0.2239       0.3579      11.9421</span></span></code></pre></div>
-<p>Under a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.15</mn><annotation encoding="application/x-tex">0.15</annotation></semantics></math>-SD correlated nudge, <strong>0.00%</strong> of the GLM’s high-confidence predictions (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>p</mi><mn>0</mn></msub><mo>−</mo><mn>0.5</mn><mo stretchy="false" form="postfix">|</mo><mo>&gt;</mo><mn>0.20</mn></mrow><annotation encoding="application/x-tex">\lvert p_0 - 0.5\rvert &gt; 0.20</annotation></semantics></math>) flip and its 95th-percentile local Lipschitz slope is <strong>0.36</strong>. On the same observations, <strong>22.39%</strong> of the overfitted tree’s high-confidence predictions collapse across sharp axis-aligned splits, with a 95th-percentile local Lipschitz constant of <strong>11.94</strong> (<strong>33× steeper</strong>).</p>
+<p>Under a <code>0.15</code>-SD correlated nudge, <strong>0.00%</strong> of the GLM’s confident predictions (<code>margin &gt; 0.20</code> from <code>0.50</code>) flip and its 95th-percentile local steepness is <strong>0.36</strong>. On the same observations, <strong>22.39%</strong> of the overfitted tree’s confident predictions collapse across sharp splits, with a 95th-percentile local steepness of <strong>11.94</strong> (<strong>33× steeper</strong>).</p>
 <p>Visualize observation-level high-confidence collapses directly with <code>plot(res_tree)</code>, sweep across noise intensities with <code><a href="reference/tremor_curve.html">tremor_curve()</a></code>, and rank conditional feature fragility with <code><a href="reference/tremor_features.html">tremor_features()</a></code> (all S3 <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> methods return customizable publication-styled <code>ggplot2</code> objects using a colorblind-safe Okabe-Ito palette):</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Observation-level margin vs. flip-rate diagnostic (isolates high-confidence cliffs)</span></span>
@@ -196,120 +196,85 @@
 <h2 id="how-it-works-the-three-pillars">How It Works: The Three Pillars<a class="anchor" aria-label="anchor" href="#how-it-works-the-three-pillars"></a>
 </h2>
 <div class="section level3">
-<h3 id="pillar-1-manifold-aware-perturbations-cholesky--shrinkage--free-mahalanobis">Pillar 1: Manifold-Aware Perturbations (Cholesky + Shrinkage + Free Mahalanobis)<a class="anchor" aria-label="anchor" href="#pillar-1-manifold-aware-perturbations-cholesky--shrinkage--free-mahalanobis"></a>
+<h3 id="pillar-1-perturbations-that-respect-real-data-correlations">Pillar 1: Perturbations That Respect Real Data Correlations<a class="anchor" aria-label="anchor" href="#pillar-1-perturbations-that-respect-real-data-correlations"></a>
 </h3>
-<p>Imagine two correlated features: <strong>Height (cm)</strong> and <strong>Weight (kg)</strong> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>=</mo><mn>0.8</mn></mrow><annotation encoding="application/x-tex">r = 0.8</annotation></semantics></math>).</p>
+<p>Real-world features move together—taller people generally weigh more, and higher-income borrowers qualify for larger loans. If you add independent random noise to each column separately, you test your model on impossible combinations (like <em>very short &amp; very heavy</em>) that never occur in production.</p>
+<div class="float">
+<img src="reference/figures/pillar-1-manifold.png" alt="Why correlated perturbations matter: Height vs. Weight"><div class="figcaption">Why correlated perturbations matter: Height vs. Weight</div>
+</div>
 <ul>
 <li>
-<strong>Turning a circle into your data’s ellipse:</strong> The lower Cholesky factor <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math> is the matrix square root of the shrinkage covariance matrix <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi mathvariant="normal">Σ</mi><mo accent="true">̂</mo></mover><mi>λ</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo><mover><mi mathvariant="normal">Σ</mi><mo accent="true">̂</mo></mover><mo>+</mo><mi>λ</mi><mrow><mi mathvariant="normal">diag</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mover><mi mathvariant="normal">Σ</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>L</mi><msup><mi>L</mi><mi>⊤</mi></msup></mrow><annotation encoding="application/x-tex">\hat{\Sigma}_\lambda = (1 - \lambda)\hat{\Sigma} + \lambda \operatorname{diag}(\hat{\Sigma}) = L L^\top</annotation></semantics></math>. Independent standard normal draws <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>z</mi><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>z</mi><mn>1</mn></msub><mo>,</mo><msub><mi>z</mi><mn>2</mn></msub><msup><mo stretchy="false" form="postfix">)</mo><mi>⊤</mi></msup></mrow><annotation encoding="application/x-tex">z = (z_1, z_2)^\top</annotation></semantics></math> form an isotropic circle; multiplying by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math> stretches each axis to match feature units and tilts the circle onto the empirical data ellipse: <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mtable><mtr><mtd columnalign="center" style="text-align: center"><mi mathvariant="normal">Δ</mi><mtext mathvariant="normal">height</mtext></mtd></mtr><mtr><mtd columnalign="center" style="text-align: center"><mi mathvariant="normal">Δ</mi><mtext mathvariant="normal">weight</mtext></mtd></mtr></mtable><mo stretchy="true" form="postfix">)</mo></mrow><mo>=</mo><mrow><mo stretchy="true" form="prefix">(</mo><mtable><mtr><mtd columnalign="center" style="text-align: center"><msub><mi>L</mi><mn>11</mn></msub></mtd><mtd columnalign="center" style="text-align: center"><mn>0</mn></mtd></mtr><mtr><mtd columnalign="center" style="text-align: center"><msub><mi>L</mi><mn>21</mn></msub></mtd><mtd columnalign="center" style="text-align: center"><msub><mi>L</mi><mn>22</mn></msub></mtd></mtr></mtable><mo stretchy="true" form="postfix">)</mo></mrow><mrow><mo stretchy="true" form="prefix">(</mo><mtable><mtr><mtd columnalign="center" style="text-align: center"><msub><mi>z</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd columnalign="center" style="text-align: center"><msub><mi>z</mi><mn>2</mn></msub></mtd></mtr></mtable><mo stretchy="true" form="postfix">)</mo></mrow><mo>=</mo><mrow><mo stretchy="true" form="prefix">(</mo><mtable><mtr><mtd columnalign="center" style="text-align: center"><msub><mi>L</mi><mn>11</mn></msub><msub><mi>z</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd columnalign="center" style="text-align: center"><msub><mi>L</mi><mn>21</mn></msub><msub><mi>z</mi><mn>1</mn></msub><mo>+</mo><msub><mi>L</mi><mn>22</mn></msub><msub><mi>z</mi><mn>2</mn></msub></mtd></mtr></mtable><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">\begin{pmatrix} \Delta \text{height} \\ \Delta \text{weight} \end{pmatrix} = \begin{pmatrix} L_{11} &amp; 0 \\ L_{21} &amp; L_{22} \end{pmatrix} \begin{pmatrix} z_1 \\ z_2 \end{pmatrix} = \begin{pmatrix} L_{11} z_1 \\ L_{21} z_1 + L_{22} z_2 \end{pmatrix}</annotation></semantics></math> When height nudges up, weight nudges up proportionally via <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>L</mi><mn>21</mn></msub><msub><mi>z</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">L_{21} z_1</annotation></semantics></math>—avoiding unrealistic <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>10</mn><mrow><mspace width="0.333em"></mspace><mtext mathvariant="normal"> cm</mtext></mrow><mo>,</mo><mi>−</mi><mn>10</mn><mrow><mspace width="0.333em"></mspace><mtext mathvariant="normal"> kg</mtext></mrow></mrow><annotation encoding="application/x-tex">+10\text{ cm}, -10\text{ kg}</annotation></semantics></math> shocks. Diagonal shrinkage (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\lambda \in [0, 1]</annotation></semantics></math>) guarantees positive definiteness even under collinearity or <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>&lt;</mo><mi>p</mi></mrow><annotation encoding="application/x-tex">n &lt; p</annotation></semantics></math>.</li>
+<strong>Follows the data’s natural ellipse:</strong> <code>tremor</code> learns how your numeric features co-move (with light shrinkage so collinear or wide datasets never break) and nudges features together along realistic directions.</li>
 <li>
-<strong>Why Mahalanobis beats Euclidean distance:</strong> Euclidean distance is blind to units and correlation, scoring an on-manifold nudge (<code>+5 cm, +5 kg</code>) identically (<code>7.07</code>) to an off-manifold shock (<code>+5 cm, -5 kg</code>). Mahalanobis distance measures movement in standard deviations <em>along the data ellipse</em> (<code>0.53</code> vs. <code>1.58</code> SDs).</li>
+<strong>Scale-free step sizes:</strong> Step sizes are measured in correlation-aware standard deviations (Mahalanobis distance), so nudging height in centimeters and income in euros are compared on equal footing—while automatically honoring domain bounds (<code>lower</code> / <code>upper</code>) and preserving <code>NA</code>s.</li>
 <li>
-<strong>The zero-inversion shortcut:</strong> Because <code>tremor</code> generates <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>x</mi><mo>=</mo><mi>σ</mi><mi>L</mi><mi>z</mi></mrow><annotation encoding="application/x-tex">\Delta x = \sigma L z</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math> and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>L</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><annotation encoding="application/x-tex">L^{-1}</annotation></semantics></math> cancel inside the Mahalanobis quadratic form: <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>d</mi><mi>M</mi></msub><mo stretchy="false" form="prefix">(</mo><mi mathvariant="normal">Δ</mi><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msqrt><mrow><mo stretchy="false" form="prefix">(</mo><mi>σ</mi><mi>L</mi><mi>z</mi><msup><mo stretchy="false" form="postfix">)</mo><mi>⊤</mi></msup><mo stretchy="false" form="prefix">(</mo><mi>L</mi><msup><mi>L</mi><mi>⊤</mi></msup><msup><mo stretchy="false" form="postfix">)</mo><mrow><mi>−</mi><mn>1</mn></mrow></msup><mo stretchy="false" form="prefix">(</mo><mi>σ</mi><mi>L</mi><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow></msqrt><mo>=</mo><mi>σ</mi><msub><mrow><mo stretchy="true" form="prefix">‖</mo><mi>z</mi><mo stretchy="true" form="postfix">‖</mo></mrow><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">d_M(\Delta x) = \sqrt{(\sigma L z)^\top (L L^\top)^{-1} (\sigma L z)} = \sigma \lVert z \rVert_2</annotation></semantics></math> Every unclamped draw gets an exact, scale-invariant distance in <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>p</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(p)</annotation></semantics></math> with zero matrix inversion (and when <code>[lower, upper]</code> bounds or partial <code>NA</code>s alter <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>x</mi></mrow><annotation encoding="application/x-tex">\Delta x</annotation></semantics></math>, <code>tremor</code> recomputes the exact post-clamp / marginal distance via batched triangular forward-substitution).</li>
+<strong>On-manifold feature ranking:</strong> When <code><a href="reference/tremor_features.html">tremor_features()</a></code> tests a single feature while holding correlated features fixed, it automatically restricts nudges to the variation that is actually realistic given those fixed features.</li>
 </ul>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">Sigma</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">100</span>, <span class="fl">80</span>, <span class="fl">80</span>, <span class="fl">100</span><span class="op">)</span>, nrow <span class="op">=</span> <span class="fl">2</span><span class="op">)</span> <span class="co"># SD = 10 cm, 10 kg; r = 0.8</span></span>
-<span></span>
-<span><span class="va">nudge_realistic</span>   <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">5</span>,  <span class="fl">5</span><span class="op">)</span>  <span class="co"># taller AND heavier (on-manifold)</span></span>
-<span><span class="va">nudge_unrealistic</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">5</span>, <span class="op">-</span><span class="fl">5</span><span class="op">)</span>  <span class="co"># taller AND lighter (off-manifold)</span></span>
-<span></span>
-<span><span class="co"># Euclidean distance scores both nudges identically (7.07), while Mahalanobis</span></span>
-<span><span class="co"># detects that the off-manifold nudge is 3x more extreme:</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/mahalanobis.html" class="external-link">mahalanobis</a></span><span class="op">(</span><span class="va">nudge_realistic</span>,   <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0</span><span class="op">)</span>, <span class="va">Sigma</span><span class="op">)</span><span class="op">)</span>  <span class="co"># 0.53 SDs</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/mahalanobis.html" class="external-link">mahalanobis</a></span><span class="op">(</span><span class="va">nudge_unrealistic</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0</span><span class="op">)</span>, <span class="va">Sigma</span><span class="op">)</span><span class="op">)</span>  <span class="co"># 1.58 SDs</span></span>
-<span></span>
-<span><span class="co"># Cholesky cancellation inside tremor's C++ kernel:</span></span>
-<span><span class="va">L</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/chol.html" class="external-link">chol</a></span><span class="op">(</span><span class="va">Sigma</span><span class="op">)</span><span class="op">)</span>; <span class="va">z</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.6</span>, <span class="op">-</span><span class="fl">0.8</span><span class="op">)</span>; <span class="va">sigma</span> <span class="op">&lt;-</span> <span class="fl">0.1</span></span>
-<span><span class="va">dx</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/vector.html" class="external-link">as.vector</a></span><span class="op">(</span><span class="va">sigma</span> <span class="op">*</span> <span class="op">(</span><span class="va">L</span> <span class="op"><a href="https://rdrr.io/r/base/matmult.html" class="external-link">%*%</a></span> <span class="va">z</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/all.equal.html" class="external-link">all.equal</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/mahalanobis.html" class="external-link">mahalanobis</a></span><span class="op">(</span><span class="va">dx</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0</span><span class="op">)</span>, <span class="va">Sigma</span><span class="op">)</span><span class="op">)</span>, <span class="va">sigma</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">z</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="co"># TRUE</span></span></code></pre></div>
-<p>For feature attribution, <code><a href="reference/tremor_features.html">tremor_features()</a></code> goes one step further: in <code>"conditional"</code> mode (default), perturbing a feature subset <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math> while holding <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>X</mi><mrow><mi>−</mi><mi>S</mi></mrow></msub><annotation encoding="application/x-tex">X_{-S}</annotation></semantics></math> fixed uses the <strong>Schur-complement conditional covariance</strong> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi mathvariant="normal">Σ</mi><mrow><mi>S</mi><mo>∣</mo><mi>−</mi><mi>S</mi></mrow></msub><mo>=</mo><msub><mi mathvariant="normal">Σ</mi><mrow><mi>S</mi><mo>,</mo><mi>S</mi></mrow></msub><mo>−</mo><msub><mi mathvariant="normal">Σ</mi><mrow><mi>S</mi><mo>,</mo><mi>−</mi><mi>S</mi></mrow></msub><msubsup><mi mathvariant="normal">Σ</mi><mrow><mi>−</mi><mi>S</mi><mo>,</mo><mi>−</mi><mi>S</mi></mrow><mrow><mi>−</mi><mn>1</mn></mrow></msubsup><msub><mi mathvariant="normal">Σ</mi><mrow><mi>−</mi><mi>S</mi><mo>,</mo><mi>S</mi></mrow></msub></mrow><annotation encoding="application/x-tex">\Sigma_{S \mid -S} = \Sigma_{S,S} - \Sigma_{S,-S}\Sigma_{-S,-S}^{-1}\Sigma_{-S,S}</annotation></semantics></math> so single-feature and group stress tests never wander off-manifold.</p>
 <hr>
 </div>
 <div class="section level3">
-<h3 id="pillar-2-margin-aware--local-lipschitz-diagnostics">Pillar 2: Margin-Aware &amp; Local Lipschitz Diagnostics<a class="anchor" aria-label="anchor" href="#pillar-2-margin-aware--local-lipschitz-diagnostics"></a>
+<h3 id="pillar-2-seeing-the-difference-between-a-flat-beach-and-a-cliff">Pillar 2: Seeing the Difference Between a Flat Beach and a Cliff<a class="anchor" aria-label="anchor" href="#pillar-2-seeing-the-difference-between-a-flat-beach-and-a-cliff"></a>
 </h3>
-<p>Picture a model’s predicted probability surface as <strong>terrain</strong>, and the <code>0.50</code> decision threshold as <strong>sea level</strong> (above = Approve, below = Reject). Raw flip rate only asks <em>“Did this observation get wet?”</em>—ignoring where it started and how steep the terrain is.</p>
-<p>Consider three loan applicants nudged by the exact same realistic Mahalanobis step (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>d</mi><mi>M</mi></msub><mo>=</mo><mn>0.10</mn></mrow><annotation encoding="application/x-tex">d_M = 0.10</annotation></semantics></math> SDs):</p>
-<table style="width:100%;" class="table">
+<p>Picture your model’s predicted probability surface as <strong>terrain</strong>, and the <code>0.50</code> decision cutoff as <strong>sea level</strong>. Raw flip rate only asks <em>“Did this prediction cross sea level?”</em>—ignoring where the observation started and how steep the drop was.</p>
+<div class="float">
+<img src="reference/figures/pillar-2-terrain.png" alt="Why raw flip rates mislead: Probability terrain vs. 0.50 sea level"><div class="figcaption">Why raw flip rates mislead: Probability terrain vs. 0.50 sea level</div>
+</div>
+<p>When nudged by the exact same small, realistic amount:</p>
+<table class="table">
 <colgroup>
-<col width="12%">
-<col width="15%">
-<col width="15%">
-<col width="15%">
-<col width="15%">
-<col width="15%">
-<col width="12%">
+<col width="18%">
+<col width="22%">
+<col width="22%">
+<col width="18%">
+<col width="18%">
 </colgroup>
 <thead><tr>
-<th align="left">Applicant</th>
-<th align="center">Start <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mn>0</mn></msub><annotation encoding="application/x-tex">p_0</annotation></semantics></math>
-</th>
-<th align="center">Perturbed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>p</mi><mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow></msup><annotation encoding="application/x-tex">p^{(b)}</annotation></semantics></math>
-</th>
+<th align="left">Observation</th>
+<th align="center">Prediction Shift</th>
 <th align="center">Flipped?</th>
-<th align="center">Margin <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>p</mi><mn>0</mn></msub><mo>−</mo><mn>0.5</mn><mo stretchy="false" form="postfix">|</mo></mrow><annotation encoding="application/x-tex">\lvert p_0 - 0.5\rvert</annotation></semantics></math>
-</th>
-<th align="center">Local Lipschitz <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>L</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><annotation encoding="application/x-tex">\hat{L}_i</annotation></semantics></math>
-</th>
-<th align="left">Diagnosis</th>
+<th align="left">What Actually Happened</th>
+<th align="left">How <code>tremor</code> Diagnoses It</th>
 </tr></thead>
 <tbody>
 <tr>
-<td align="left"><strong>A (Flat Beach)</strong></td>
-<td align="center">0.51</td>
-<td align="center">0.49</td>
+<td align="left"><strong>A: Flat Beach</strong></td>
+<td align="center"><code>0.51 -&gt; 0.49</code></td>
 <td align="center">Yes</td>
-<td align="center">0.01</td>
-<td align="center"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>0.02</mn><mn>0.10</mn></mfrac><mo>=</mo><mn mathvariant="bold">0.20</mn></mrow><annotation encoding="application/x-tex">\frac{0.02}{0.10} = \mathbf{0.20}</annotation></semantics></math></td>
-<td align="left">
-<strong>Smooth.</strong> Standing at the water’s edge; flipping is expected.</td>
+<td align="left">Sitting right on the <code>0.50</code> cutoff; gentle slope.</td>
+<td align="left">Ignored by <strong><code>hc_flip_rate</code></strong>; low steepness (<strong><code>0.20</code></strong>).</td>
 </tr>
 <tr>
-<td align="left"><strong>B (Cliff Edge)</strong></td>
-<td align="center">0.85</td>
-<td align="center">0.40</td>
+<td align="left"><strong>B: Cliff Edge</strong></td>
+<td align="center"><code>0.85 -&gt; 0.40</code></td>
 <td align="center">Yes</td>
-<td align="center">0.35</td>
-<td align="center"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>0.45</mn><mn>0.10</mn></mfrac><mo>=</mo><mn mathvariant="bold">4.50</mn></mrow><annotation encoding="application/x-tex">\frac{0.45}{0.10} = \mathbf{4.50}</annotation></semantics></math></td>
-<td align="left">
-<strong>Brittle.</strong> High-confidence prediction collapsed on a sharp split.</td>
+<td align="left">Confident prediction fell off a sharp split.</td>
+<td align="left">Flagged by <strong><code>hc_flip_rate</code></strong>, <strong><code>mw_fragility</code></strong>, and high steepness (<strong><code>4.50</code></strong>).</td>
 </tr>
 <tr>
-<td align="left"><strong>C (Hidden Cliff)</strong></td>
-<td align="center">0.95</td>
-<td align="center">0.55</td>
+<td align="left"><strong>C: Hidden Cliff</strong></td>
+<td align="center"><code>0.95 -&gt; 0.55</code></td>
 <td align="center"><strong>No</strong></td>
-<td align="center">0.45</td>
-<td align="center"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>0.40</mn><mn>0.10</mn></mfrac><mo>=</mo><mn mathvariant="bold">4.00</mn></mrow><annotation encoding="application/x-tex">\frac{0.40}{0.10} = \mathbf{4.00}</annotation></semantics></math></td>
-<td align="left">
-<strong>Hidden risk.</strong> Missed by flip rate, immediately caught by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>L</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><annotation encoding="application/x-tex">\hat{L}_i</annotation></semantics></math>.</td>
+<td align="left">Plunged 40 points without crossing <code>0.50</code>—missed by flip rate!</td>
+<td align="left">Immediately caught by <strong>Local Steepness</strong> (<code>lip_q95</code> / <code>lip_max</code> = <strong><code>4.00</code></strong>).</td>
 </tr>
 </tbody>
 </table>
-<p><code>tremor</code> separates all three regimes simultaneously:</p>
-<ol style="list-style-type: decimal">
-<li>
-<strong>Empirical Local Lipschitz Constants (<code>lip_max</code>, <code>lip_q95</code>):</strong> Per-observation worst-case and 95th-percentile local slope <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msubsup><mi>x</mi><mi>i</mi><mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow></msubsup><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">|</mo><mi>/</mi><msub><mi>d</mi><mi>M</mi></msub><mo stretchy="false" form="prefix">(</mo><msubsup><mi>x</mi><mi>i</mi><mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow></msubsup><mo>,</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\lvert f(x_i^{(b)}) - f(x_i)\rvert / d_M(x_i^{(b)}, x_i)</annotation></semantics></math> across <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math> draws—applicable identically to <strong>regression</strong>, <strong>binary probabilities</strong>, and <strong>multiclass probability distributions</strong> (via total-variation shift <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mrow><mo stretchy="true" form="prefix">‖</mo><msup><mi>P</mi><mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow></msup><mo>−</mo><msub><mi>P</mi><mn>0</mn></msub><mo stretchy="true" form="postfix">‖</mo></mrow><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">\frac{1}{2}\lVert P^{(b)} - P_0\rVert_1</annotation></semantics></math>).</li>
-<li>
-<strong>High-Confidence Flip Rate (<code>hc_flip_rate</code>):</strong> Flip rate restricted strictly to observations safely clear of the boundary (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>p</mi><mn>0</mn></msub><mo>−</mo><mi>τ</mi><mo stretchy="false" form="postfix">|</mo><mo>&gt;</mo><mtext mathvariant="normal">margin</mtext></mrow><annotation encoding="application/x-tex">\lvert p_0 - \tau\rvert &gt; \text{margin}</annotation></semantics></math>), isolating Applicant B from Applicant A.</li>
-<li>
-<strong>Margin-Weighted Fragility (<code>mw_fragility</code>):</strong> Weights every flip by its normalized baseline confidence <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>p</mi><mn>0</mn></msub><mo>−</mo><mi>τ</mi><mo stretchy="false" form="postfix">|</mo><mi>/</mi><mrow><mi mathvariant="normal">max</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>τ</mi><mo>,</mo><mn>1</mn><mo>−</mo><mi>τ</mi><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\lvert p_0 - \tau\rvert / \max(\tau, 1 - \tau) \in [0, 1]</annotation></semantics></math>, penalizing Applicant B’s collapse <strong>35× more</strong> than Applicant A’s borderline flip.</li>
-</ol>
+<p><em>(The same local steepness metric works identically for <strong>regression</strong> and <strong>multiclass probabilities</strong>, even when no binary cutoff exists. See <code><a href="articles/why-tremor.html">vignette("why-tremor")</a></code> for full mathematical details.)</em></p>
 <hr>
 </div>
 <div class="section level3">
-<h3 id="pillar-3-batched-inference-engine-rcpparmadillo--datatable">Pillar 3: Batched Inference Engine (<code>RcppArmadillo</code> + <code>data.table</code>)<a class="anchor" aria-label="anchor" href="#pillar-3-batched-inference-engine-rcpparmadillo--datatable"></a>
+<h3 id="pillar-3-batched-inference-instead-of-slow-r-loops">Pillar 3: Batched Inference Instead of Slow R Loops<a class="anchor" aria-label="anchor" href="#pillar-3-batched-inference-instead-of-slow-r-loops"></a>
 </h3>
-<p>Drawing <code><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm()</a></code> variates in R already runs in C. The true bottleneck in Monte Carlo model validation is <strong>calling <code>predict(model, newdata)</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math> separate times inside an R loop</strong>—paying S3 dispatch, formula/<code>model.frame</code> parsing, matrix coercion, and C-boundary overhead on every iteration while starving multi-threaded predictors of batch size.</p>
-<p><code>tremor</code> eliminates loop overhead in three steps:</p>
-<ol style="list-style-type: decimal">
+<p>Drawing random numbers in R is already fast—the real bottleneck in stress-testing is <strong>calling <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> hundreds of times inside an R <code>for</code> loop</strong>, rebuilding tables and paying R dispatch overhead on every single repetition.</p>
+<div class="float">
+<img src="reference/figures/pillar-3-batching.png" alt="Standard R loop vs. tremor batched engine"><div class="figcaption">Standard R loop vs. tremor batched engine</div>
+</div>
+<ul>
 <li>
-<strong>Memory-Capped Chunked Batching:</strong> Packs repetitions into chunks bounded by <code>max_rows</code> (default <code>100,000</code> rows), collapsing hundreds of <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> calls into 1–3 vectorized calls so multi-threaded C++ predictors (<code>ranger</code>, <code>xgboost</code>, <code>lightgbm</code>) saturate CPU cores.</li>
+<strong>Memory-capped chunks (<code>max_rows</code>):</strong> <code>tremor</code> packs hundreds of Monte Carlo repetitions into a few memory-safe chunks, letting multi-threaded C++ models (<code>ranger</code>, <code>xgboost</code>, <code>lightgbm</code>) saturate all CPU cores in one vectorized call.</li>
 <li>
-<strong>In-Place <code><a href="https://rdrr.io/pkg/data.table/man/assign.html" class="external-link">data.table::set()</a></code> Column Swaps:</strong> Allocates a single working buffer matching the input container (<code>data.table</code>, <code>data.frame</code>, or numeric <code>matrix</code>) and overwrites only the perturbed numeric columns in-place—never mutating the user’s input <code>data</code> and never copying untouched categorical/ID columns across chunks.</li>
-<li>
-<strong>C++ Aggregation:</strong> Computes per-observation Type-7 Lipschitz quantiles (<code>q95</code>, <code>max</code>), minimum adversarial flip distances, and margin-stratified Monte Carlo standard errors directly on flat vectors in <code>RcppArmadillo</code>.</li>
-</ol>
+<strong>Zero-copy column swaps:</strong> Untouched categorical, ID, and date columns are never copied across repetitions—<code><a href="https://rdrr.io/pkg/data.table/man/assign.html" class="external-link">data.table::set()</a></code> swaps only the perturbed numeric columns in-place, and C++ summarizes all flips, confidence intervals, and steepness quantiles in a single pass.</li>
+</ul>
 <hr>
 </div>
 </div>
@@ -317,7 +282,7 @@
 <h2 id="model-agnostic-design">Model-Agnostic Design<a class="anchor" aria-label="anchor" href="#model-agnostic-design"></a>
 </h2>
 <p>Because <code>tremor</code> interacts with models exclusively through <code>predict_fn(model, newdata, ...)</code> (defaulting to <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">stats::predict</a></code>), any R modeling framework plugs in without wrappers or extra dependencies:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># 1. Base R GLM / LM (extra arguments like `type` forward via `...`)</span></span>
 <span><span class="fu"><a href="reference/tremor_test.html">tremor_test</a></span><span class="op">(</span><span class="va">glm_fit</span>, <span class="va">test_df</span>, sigma <span class="op">=</span> <span class="fl">0.1</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/tremor_test.html">tremor_test</a></span><span class="op">(</span><span class="va">lm_fit</span>,  <span class="va">test_df</span>, sigma <span class="op">=</span> <span class="fl">0.1</span>, tol <span class="op">=</span> <span class="fl">0.05</span><span class="op">)</span></span>
@@ -414,7 +379,7 @@
 <p><em>(Median of repeated runs on R 4.3.3, Ubuntu 24.04 x86_64, <code>g++ 13.3 -O2</code>. At <code>n = 5,000</code>, single-threaded R <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> evaluation accounts for &gt;80% of elapsed time; gains increase further for multi-threaded C++ predictors like <code>ranger</code> and <code>xgboost</code> that parallelize across batched rows.)</em></p>
 <details><summary>
 Reproducible benchmark script
-</summary><div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+</summary><div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/aefremis/tremor" class="external-link">tremor</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://r-datatable.com" class="external-link">data.table</a></span><span class="op">)</span></span>
 <span></span>
