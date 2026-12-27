@@ -38,8 +38,8 @@ plot(x, metric = "auto", engine = c("auto", "ggplot2", "base"), ...)
 
 ## Value
 
-A `ggplot` object when using the `"ggplot2"` engine, or `invisible(x)`
-when using the `"base"` engine.
+A `ggplot` object when using `"ggplot2"`, or `invisible(x)` when using
+`"base"`.
 
 ## Examples
 

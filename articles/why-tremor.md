@@ -37,8 +37,7 @@ correlation $`r = 0.8`$:
 
 ``` r
 
-Sigma <- matrix(c(100, 80,
-                   80, 100), nrow = 2)
+sigma_mat <- matrix(c(100, 80, 80, 100), nrow = 2)
 
 nudge_realistic   <- c(5,  5)  # taller AND heavier (along the data ellipse)
 nudge_unrealistic <- c(5, -5)  # taller AND lighter (against the data ellipse)
@@ -53,8 +52,8 @@ c(
 
 # Mahalanobis distance reveals the off-manifold shock is 3x more extreme:
 c(
-  mahal_realistic   = sqrt(mahalanobis(nudge_realistic,   c(0, 0), Sigma)),
-  mahal_unrealistic = sqrt(mahalanobis(nudge_unrealistic, c(0, 0), Sigma))
+  mahal_realistic   = sqrt(mahalanobis(nudge_realistic,   c(0, 0), sigma_mat)),
+  mahal_unrealistic = sqrt(mahalanobis(nudge_unrealistic, c(0, 0), sigma_mat))
 )
 #>   mahal_realistic mahal_unrealistic 
 #>         0.5270463         1.5811388
@@ -71,13 +70,13 @@ with zero matrix inversion:
 
 ``` r
 
-L     <- t(chol(Sigma))
+l_mat <- t(chol(sigma_mat))
 z     <- c(0.6, -0.8)
 sigma <- 0.1
-dx    <- as.vector(sigma * (L %*% z))
+dx    <- as.vector(sigma * (l_mat %*% z))
 
 c(
-  full_quadratic_form = sqrt(mahalanobis(dx, c(0, 0), Sigma)),
+  full_quadratic_form = sqrt(mahalanobis(dx, c(0, 0), sigma_mat)),
   cholesky_shortcut   = sigma * sqrt(sum(z^2))
 )
 #> full_quadratic_form   cholesky_shortcut 
@@ -100,7 +99,7 @@ the exact same Mahalanobis step $`d_M = 0.10`$:
 
 p0 <- c(A_beach = 0.51, B_cliff = 0.85, C_hidden_cliff = 0.95)
 p1 <- c(A_beach = 0.49, B_cliff = 0.40, C_hidden_cliff = 0.55)
-dM <- c(0.10, 0.10, 0.10)
+d_m <- c(0.10, 0.10, 0.10)
 
 # 1. Raw flips flag A and B equally, and miss C completely:
 flips <- (p1 >= 0.5) != (p0 >= 0.5)
@@ -114,8 +113,8 @@ flips[high_conf]
 #>        B_cliff C_hidden_cliff 
 #>           TRUE          FALSE
 
-# 3. Empirical Local Lipschitz slope |p1 - p0| / dM catches both B and C:
-round(abs(p1 - p0) / dM, 2)
+# 3. Empirical Local Lipschitz slope |p1 - p0| / d_m catches both B and C:
+round(abs(p1 - p0) / d_m, 2)
 #>        A_beach        B_cliff C_hidden_cliff 
 #>            0.2            4.5            4.0
 ```
@@ -147,7 +146,10 @@ fit_tree <- rpart::rpart(
 )
 
 set.seed(101)
-res_glm <- tremor_test(fit_glm, df, sigma = 0.15, n_rep = 80L, margin = 0.20, type = "response")
+res_glm <- tremor_test(
+  fit_glm, df,
+  sigma = 0.15, n_rep = 80L, margin = 0.20, type = "response"
+)
 print(res_glm)
 #> <tremor_test> task: binary_prob | n = 400 | features = 4 | sigma = 0.15 | n_rep = 80 | lambda = 0.05
 #> 
@@ -224,7 +226,10 @@ uses the Schur-complement conditional covariance $`\Sigma_{S \mid -S}`$:
 ``` r
 
 set.seed(101)
-feats <- tremor_features(fit_glm, df, sigma = 0.15, n_rep = 80L, margin = 0.20, type = "response")
+feats <- tremor_features(
+  fit_glm, df,
+  sigma = 0.15, n_rep = 80L, margin = 0.20, type = "response"
+)
 print(feats)
 #> <tremor_features> task: binary_prob | mode: conditional | n = 400 | sigma = 0.15 | n_rep = 80
 #> 

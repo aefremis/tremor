@@ -3,12 +3,14 @@
 much perturbing each subset degrades prediction stability while holding all
 remaining features fixed. In &quot;conditional&quot; mode (default), perturbations
 use the Schur-complement conditional covariance
-\(\Sigma_{S \mid -S} = \Sigma_{S,S} - \Sigma_{S,-S}\Sigma_{-S,-S}^{-1}\Sigma_{-S,S}\)
+\(\Sigma_{S \mid -S} = \Sigma_{S,S} -
+\Sigma_{S,-S}\Sigma_{-S,-S}^{-1}\Sigma_{-S,S}\)
 so draws respect feature correlations and stay on-manifold."><meta property="og:description" content="Ranks individual numeric features (or user-defined feature groups) by how
 much perturbing each subset degrades prediction stability while holding all
 remaining features fixed. In &quot;conditional&quot; mode (default), perturbations
 use the Schur-complement conditional covariance
-\(\Sigma_{S \mid -S} = \Sigma_{S,S} - \Sigma_{S,-S}\Sigma_{-S,-S}^{-1}\Sigma_{-S,S}\)
+\(\Sigma_{S \mid -S} = \Sigma_{S,S} -
+\Sigma_{S,-S}\Sigma_{-S,-S}^{-1}\Sigma_{-S,S}\)
 so draws respect feature correlations and stay on-manifold."><meta property="og:image" content="https://aefremis.github.io/tremor/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
@@ -50,7 +52,8 @@ so draws respect feature correlations and stay on-manifold."><meta property="og:
 much perturbing each subset degrades prediction stability while holding all
 remaining features fixed. In <code>"conditional"</code> mode (default), perturbations
 use the Schur-complement conditional covariance
-\(\Sigma_{S \mid -S} = \Sigma_{S,S} - \Sigma_{S,-S}\Sigma_{-S,-S}^{-1}\Sigma_{-S,S}\)
+\(\Sigma_{S \mid -S} = \Sigma_{S,S} -
+\Sigma_{S,-S}\Sigma_{-S,-S}^{-1}\Sigma_{-S,S}\)
 so draws respect feature correlations and stay on-manifold.</p>
     </div>
 
@@ -170,9 +173,9 @@ rate (<code>exceed_rate</code>). Default is <code>0.05</code> (5%).</p></dd>
 
 
 <dt id="arg-eps">eps<a class="anchor" aria-label="anchor" href="#arg-eps"></a></dt>
-<dd><p>Positive denominator floor \(&gt; 0\) for relative regression drift
-\(|\hat{y}' - \hat{y}_0| / \max(|\hat{y}_0|, \epsilon)\). Default is
-<code>1e-8</code>.</p></dd>
+<dd><p>Positive denominator floor \(&gt; 0\) for relative regression
+drift \(|\hat{y}' - \hat{y}_0| / \max(|\hat{y}_0|, \epsilon)\). Default
+is <code>1e-8</code>.</p></dd>
 
 
 <dt id="arg-q">q<a class="anchor" aria-label="anchor" href="#arg-q"></a></dt>
@@ -191,8 +194,9 @@ intervals across repetitions. Default is <code>0.95</code>.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Additional arguments forwarded to <code>predict_fn(model, newdata, ...)</code>,
-such as <code>type = "response"</code> or <code>type = "prob"</code>.</p></dd>
+<dd><p>Additional arguments forwarded to
+<code>predict_fn(model, newdata, ...)</code>, such as <code>type = "response"</code> or
+<code>type = "prob"</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
