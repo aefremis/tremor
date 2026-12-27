@@ -20,8 +20,8 @@ installed, otherwise base \code{graphics}), \code{"ggplot2"}, or \code{"base"}.}
 \item{...}{Unused; included for S3 method compatibility.}
 }
 \value{
-A \code{ggplot} object when using the \code{"ggplot2"} engine, or \code{invisible(x)}
-when using the \code{"base"} engine.
+A \code{ggplot} object when using \code{"ggplot2"}, or \code{invisible(x)} when
+using \code{"base"}.
 }
 \description{
 Visualizes a \code{"tremor_curve"} object using publication-styled \code{ggplot2} (when

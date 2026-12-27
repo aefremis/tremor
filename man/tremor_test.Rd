@@ -72,9 +72,9 @@ with baseline margin \verb{> margin} are included in \code{hc_flip_rate}. Defaul
 \item{tol}{Relative drift tolerance \eqn{\ge 0} for regression exceedance
 rate (\code{exceed_rate}). Default is \code{0.05} (5\%).}
 
-\item{eps}{Positive denominator floor \eqn{> 0} for relative regression drift
-\eqn{|\hat{y}' - \hat{y}_0| / \max(|\hat{y}_0|, \epsilon)}. Default is
-\code{1e-8}.}
+\item{eps}{Positive denominator floor \eqn{> 0} for relative regression
+drift \eqn{|\hat{y}' - \hat{y}_0| / \max(|\hat{y}_0|, \epsilon)}. Default
+is \code{1e-8}.}
 
 \item{q}{Quantile probability in \verb{[0, 1]} for the empirical local Lipschitz
 quantile (\code{lip_q95}). Default is \code{0.95}.}
@@ -85,8 +85,9 @@ chunk (minimum \code{nrow(data)} per chunk). Default is \code{100000L}.}
 \item{conf_level}{Confidence level in \verb{(0, 1)} for Monte Carlo confidence
 intervals across repetitions. Default is \code{0.95}.}
 
-\item{...}{Additional arguments forwarded to \code{predict_fn(model, newdata, ...)},
-such as \code{type = "response"} or \code{type = "prob"}.}
+\item{...}{Additional arguments forwarded to
+\code{predict_fn(model, newdata, ...)}, such as \code{type = "response"} or
+\code{type = "prob"}.}
 }
 \value{
 An S3 object of class \code{"tremor_test"} containing:

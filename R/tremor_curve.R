@@ -28,20 +28,25 @@
 #'
 #' @export
 tremor_curve <- function(
-    model, data, sigmas = c(0.05, 0.1, 0.2, 0.3, 0.5), features = NULL,
-    n_rep = 100L, lambda = 0.05, task = c("auto", "prob", "class", "reg"),
-    predict_fn = stats::predict, ref_data = NULL, lower = NULL, upper = NULL,
-    threshold = 0.5, margin = 0.1, tol = 0.05, eps = 1e-8, q = 0.95,
-    max_rows = 100000L, conf_level = 0.95, keep_runs = FALSE, ...) {
-
-  if (!is.numeric(sigmas) || length(sigmas) < 1L ||
-      anyNA(sigmas) || any(!is.finite(sigmas)) || any(sigmas < 0)) {
-    stop("'sigmas' must be a non-empty numeric vector of finite non-negative values.", call. = FALSE)
+  model, data, sigmas = c(0.05, 0.1, 0.2, 0.3, 0.5), features = NULL,
+  n_rep = 100L, lambda = 0.05, task = c("auto", "prob", "class", "reg"),
+  predict_fn = stats::predict, ref_data = NULL, lower = NULL, upper = NULL,
+  threshold = 0.5, margin = 0.1, tol = 0.05, eps = 1e-8, q = 0.95,
+  max_rows = 100000L, conf_level = 0.95, keep_runs = FALSE, ...
+) {
+  bad_sig <- !is.numeric(sigmas) || length(sigmas) < 1L || anyNA(sigmas) ||
+    any(!is.finite(sigmas)) || any(sigmas < 0)
+  if (bad_sig) {
+    stop(
+      "'sigmas' must be a non-empty numeric vector of finite >= 0 values.",
+      call. = FALSE
+    )
   }
+  # Sort ascending and deduplicate noise intensities for a monotonic sweep
   sigmas <- sort(unique(as.double(sigmas)))
 
-  # Precompute baseline predictions f(X) and Cholesky factor L once; only the scalar
-  # multiplier sigma changes across the noise-intensity sweep Delta X = sigma * Z * L'.
+  # Precompute baseline predictions f(X) and Cholesky factor L once; only the
+  # scalar multiplier sigma changes across Delta X = sigma * Z * L'.
   prep <- .tremor_prepare(
     model = model, data = data, features = features, lambda = lambda,
     task = match.arg(task), predict_fn = predict_fn, ref_data = ref_data,
@@ -56,8 +61,10 @@ tremor_curve <- function(
     run <- .tremor_run_core(
       prep = prep, model = model, data = data, sigma = s, n_rep = n_rep,
       predict_fn = predict_fn, threshold = threshold, margin = margin,
-      tol = tol, eps = eps, q = q, max_rows = max_rows, conf_level = conf_level, ...
+      tol = tol, eps = eps, q = q, max_rows = max_rows,
+      conf_level = conf_level, ...
     )
+    # Tag summary rows with current sigma in-place before binding all levels
     part <- data.table::copy(run$summary)
     data.table::set(part, j = "sigma", value = s)
     data.table::setcolorder(part, "sigma")
@@ -74,7 +81,8 @@ tremor_curve <- function(
       params = list(
         sigmas = sigmas, n_rep = as.integer(n_rep), lambda = prep$lambda,
         task = prep$task, subtask = prep$subtask, n_obs = prep$n,
-        features = prep$active_features, excluded_features = prep$excluded_features,
+        features = prep$active_features,
+        excluded_features = prep$excluded_features,
         threshold = threshold, margin = margin, tol = tol, eps = eps, q = q,
         conf_level = conf_level
       )
@@ -87,11 +95,19 @@ tremor_curve <- function(
 print.tremor_curve <- function(x, digits = 4L, ...) {
   p <- x$params
   cat(sprintf(
-    "<tremor_curve> task: %s | n = %d | features = %d | sigmas = [%s] | n_rep = %d\n\n",
+    paste0(
+      "<tremor_curve> task: %s | n = %d | features = %d | ",
+      "sigmas = [%s] | n_rep = %d\n\n"
+    ),
     p$subtask, p$n_obs, length(p$features),
     paste(format(p$sigmas, trim = TRUE), collapse = ", "), p$n_rep
   ))
-  wide <- data.table::dcast(x$curve, stats::as.formula("sigma ~ metric"), value.var = "estimate")
+  # Pivot long curve estimates into a compact sigma-by-metric summary table
+  wide <- data.table::dcast(
+    x$curve,
+    stats::as.formula("sigma ~ metric"),
+    value.var = "estimate"
+  )
   data.table::setcolorder(wide, c("sigma", unique(x$curve$metric)))
   .print_dt(wide, digits = digits)
   invisible(x)
